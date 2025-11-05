@@ -1,18 +1,17 @@
 const express =require ("express")
 const cors = require('cors');
+require('dotenv').config()
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const app= express();
-const port=process.env.port || 3000;
+const port=process.env.PORT || 3000;
 
 // Middleware
 
 app.use(cors())
 app.use(express.json())
 
-// smartDBUser
-// pass: 0VimLl8n7xSFKGjB
+const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.rwnfgfy.mongodb.net/Smart_db?retryWrites=true&w=majority&tls=true`;
 
-const uri = "mongodb+srv://smartDBUser:0VimLl8n7xSFKGjB@cluster0.rwnfgfy.mongodb.net/?appName=Cluster0";
 const client = new MongoClient(uri, {
   serverApi: {
     version: ServerApiVersion.v1,
@@ -32,11 +31,42 @@ try {
 
     const db = client.db("Smart_db")
     const productsCollection=db.collection('products')
+    const bidsCollection=db.collection('bids')
+    const usersCollection=db.collection('users')
+// users API
+    app.post('/users', async(req, res)=>{
+      const newUser=req.body;
+      const email=req.body.email;
+      const query={email:email}
+      const existingUser=await usersCollection.findOne(query)
+      if(existingUser){
+        res.send({message:'User Already Exist'})
+      }else{
 
+        const result= await usersCollection.insertOne(newUser)
+        res.send(result)
+      }
+    })
+// Products API
     app.get('/products', async(req, res)=>{
-      const cursor =  productsCollection.find({});
+      // const projectsField={title:1, price_min:1,price_max:1,image:1}
+      // const cursor =  productsCollection.find().sort({price_min:-1}).skip(3).limit(6).project(projectsField);
+      console.log(req.query);
+      const email=req.query.email;
+      const query={}
+      if (email){
+        query.email=email
+      }
+      
+      const cursor =  productsCollection.find(query);
       const result= await cursor.toArray();
       res.send(result)
+    })
+
+    app.get('/latest-products',async(req, res)=>{
+    const cursor= productsCollection.find().sort({created_at:-1}).limit(6);
+    const result=await cursor.toArray();
+    res.send(result);
     })
 
     app.get('/products/:id', async(req, res)=>{
@@ -45,7 +75,6 @@ try {
       const result = await productsCollection.findOne(query);
       res.send(result)
     })
-
     app.post('/products', async(req, res)=>{
         const newProduct=req.body;
         const result = await productsCollection.insertOne(newProduct);
@@ -71,6 +100,51 @@ try {
         res.send(result)
     })
 
+// bids related apis
+
+app.get('/bids', async(req, res)=>{
+  const email= req.query.email;
+  const query={}
+  if(email){
+    query.buyer_email=email;
+  }
+
+  const cursor=bidsCollection.find(query);
+  const result=await cursor.toArray();
+  res.send(result)
+})
+
+app.get('/bids',async(req,res)=>{
+  const query={};
+  if(query.email){
+    query.buyer_email=email;
+  }
+
+  const cursor = bidsCollection.find(query);
+  const result=await cursor.toArray()
+  res.send(result)
+})
+
+app.delete('/bids/:id',async(req, res)=>{
+  const id=req.params.id
+  const query={_id: new ObjectId(id)}
+  const result= await bidsCollection.deleteOne(query)
+  res.send(result)
+})
+
+app.get('/products/bids/:productId',async(req, res)=>{
+      const productId=req.params.productId;
+      const query={product: productId}
+      const cursor=bidsCollection.find(query).sort({bid_price: -1})
+      const result= await cursor.toArray();
+      res.send(result)
+    })
+
+app.post('/bids', async(req, res)=>{
+  const newBid=req.body;
+  const result= await bidsCollection.insertOne(newBid);
+  res.send(result);
+})
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
